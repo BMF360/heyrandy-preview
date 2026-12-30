@@ -24,14 +24,15 @@ const pick=b=>{const[s]=JSON.parse(b.dataset.s);$('#rs').textContent=s[0];$('#rs
 $$('[data-s]').forEach(b=>b.onclick=()=>pick(b));
 $$('[data-path]').forEach(b=>b.onclick=()=>{$$('[data-path]').forEach(x=>x.setAttribute('aria-pressed',x===b));$$('[data-steps]').forEach(o=>o.hidden=o.dataset.steps!==b.dataset.path);pick($(`[data-steps=${b.dataset.path}] button`))});
 pick($('[data-s]'));
-// Cookie choice: asked after the hero. No measurement is connected yet; load it only when the choice is "yes".
-const ck=$('#ck'),get=()=>{try{return localStorage.hrCookies}catch{return null}};let choice=get();
-$('#ckopen').onclick=()=>{ck.hidden=false;bar()};
-$$('[data-ck]').forEach(b=>b.onclick=()=>{choice=b.dataset.ck;try{localStorage.hrCookies=choice}catch{}ck.hidden=true;bar()});
+// The cookie question lives in consent.js; this page only needs to know when it is open.
+const ck=$('#ck');addEventListener('hr-cookies',()=>bar());
 // Phone button: on after the hero, off at the end of the page and while the cookie question is open
 const vis={},mc=$('#mcta'),bar=()=>mc.classList.toggle('on',vis.hero===false&&!vis.last&&!vis.demo&&!vis.foot&&ck.hidden);
-const o=new IntersectionObserver(es=>{es.forEach(e=>vis[e.target.id||'foot']=e.isIntersecting);if(!choice&&vis.hero===false)ck.hidden=false;bar()});['#hero','#last','#demo','.ft'].forEach(s=>o.observe($(s)));
-// Demo form: checks the fields but sends nothing until it is connected.
-const f=$('.cf');f.addEventListener('submit',e=>{e.preventDefault();$('.cf-note',f).textContent='This is a preview, so your details were not sent.'});
+const o=new IntersectionObserver(es=>{es.forEach(e=>vis[e.target.id||'foot']=e.isIntersecting);bar()});['#hero','#last','#demo','.ft'].forEach(s=>o.observe($(s)));
+// Demo form
+const f=$('.cf'),fn=$('.cf-note',f),fb=$('[type=submit]',f);
+f.addEventListener('submit',async e=>{e.preventDefault();if(fb.disabled)return;fb.disabled=true;fn.textContent='Sending...';const d=new FormData(f);let r;
+ try{r=await(await fetch('/api/leads',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'demo',name:d.get('name'),email:d.get('email'),phone:d.get('phone'),message:d.get('message'),company:d.get('company'),consent:d.has('consent')})})).json()}catch{}
+ fb.disabled=false;if(r?.ok){f.reset();fn.textContent='Thank you. We have your request and will get back to you soon.'}else fn.textContent=r?.error||'We could not send your request. Please try again, or write to dani@thelevel7.ai.'});
 const t=$('.totop'),up=()=>t.hidden=scrollY<innerHeight;addEventListener('scroll',up,{passive:true});up();
 }

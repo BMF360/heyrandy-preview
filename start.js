@@ -17,11 +17,17 @@ const draw=()=>{const wa=!!S.ch.wa,mail=!!S.ch.mail,q=S.rc==='quote',go=i=>$(`[d
  $('#wk').hidden=!!S.alt;$('#nx').textContent=!q?'If someone stays quiet, the next message goes out on day 4.':wa&&mail?'If someone stays quiet, the email goes out on day 2.':'If someone stays quiet, a call task opens on day 3.';
  $$('[data-in]').forEach(e=>{e.dataset.o??=e.textContent;e.dataset.c??=e.className;const on=e.dataset.in.split('|').includes(S.alt);e.textContent=on?e.dataset.v:e.dataset.o;e.className=on&&e.dataset.c==='ok'?'nope':e.dataset.c})};
 const setAlt=k=>{S.alt=k;$$('[data-alt]').forEach(a=>a.hidden=a.dataset.alt!==k);$$('button',alts).forEach(b=>b.setAttribute('aria-pressed',b.textContent===k));$('#who').hidden=true;press($$('.nums button'));draw()};
-const show=(i,move)=>{S.n=i;$$('[data-step]').forEach(s=>s.hidden=+s.dataset.step!==i);$$('.pr li').forEach((l,k)=>l.classList.toggle('on',k<i));const cur=$(`[data-step="${i}"]`);alts.innerHTML='';
+const show=(i,move)=>{S.n=i;$('.pr').hidden=$('.pv').hidden=i<2;$$('[data-step]').forEach(s=>s.hidden=+s.dataset.step!==i);$$('.pr li').forEach((l,k)=>l.classList.toggle('on',k<i));const cur=$(`[data-step="${i}"]`);alts.innerHTML='';
  $$('[data-alt]',cur).forEach(a=>{const k=a.dataset.alt,b=document.createElement('button');b.type='button';b.textContent=k;b.onclick=()=>{const on=S.alt!==k;if(i===2){S.wait=on&&k==='Waiting for approval';S.ch.wa=S.wait||(on?false:true)}setAlt(on?k:'')};alts.append(b)});
  setAlt(i===2&&S.wait?'Waiting for approval':i===6&&S.wait&&S.ch.wa?'Not sent yet':'');if(move){scrollTo(0,0);$('h1',cur).focus({preventScroll:true})}};
-$('#su').onsubmit=e=>{e.preventDefault();show(2,true)};
-$$('.go').forEach(b=>b.onclick=()=>S.n===1?$('#su').requestSubmit():show(S.n===6?3:S.n+1,true));$$('.back').forEach(b=>b.onclick=()=>show(S.n-1,true));
+// Sign-up: saves the request, then offers the sample walk-through
+let saved=false;const su=$('#su'),err=$('#err'),sb=$('#send');
+su.onsubmit=async e=>{e.preventDefault();if(sb.disabled)return;sb.disabled=true;sb.textContent='Sending...';err.hidden=true;const d=new FormData(su);let r;
+ try{r=await(await fetch('/api/leads',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'trial',name:d.get('name'),email:d.get('email'),plan:$('[data-pl][aria-pressed=true]').dataset.pl,company:d.get('company'),consent:d.has('consent')})})).json()}catch{}
+ sb.disabled=false;sb.textContent='Request my free trial';if(!r?.ok){err.textContent=r?.error||'We could not send your request. Please try again, or write to dani@thelevel7.ai.';err.hidden=false;return}
+ saved=true;$('#hi').textContent=', '+d.get('name').trim();$('#em').textContent=d.get('email').trim();show(0,true)};
+$('#tour').onclick=()=>show(2,true);
+$$('.go').forEach(b=>b.onclick=()=>show(S.n===6?3:S.n+1,true));$$('.back').forEach(b=>b.onclick=()=>show(S.n===2&&saved?0:S.n-1,true));
 $$('[data-ch] button').forEach(b=>b.onclick=()=>{S.ch[b.parentNode.dataset.ch]=true;S.alt==='Channel disconnected'&&b.parentNode.dataset.ch==='wa'?setAlt(''):draw()});
 $$('[data-rc]').forEach(b=>b.onclick=()=>{press($$('[data-rc]'),b);S.rc=b.dataset.rc;draw()});
 $$('[data-who]').forEach(b=>b.onclick=()=>{press($$('[data-who]'),b);draw()});
