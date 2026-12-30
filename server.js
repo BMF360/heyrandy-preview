@@ -1,16 +1,15 @@
-// Web server for heyrandy.ai: public site files, the sign-up/demo forms and a small admin page.
+// Web server for heyrandy.ai: public site files and the sign-up/demo forms.
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
-const crypto = require('node:crypto');
 const leads = require('./leads.js');
 
 const ROOT = __dirname;
 const PORT = process.env.PORT || 3000;
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2',
+  '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml; charset=utf-8',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon',
 };
 const PRIVATE = new Set(['server.js', 'leads.js', 'footer.partial.html']);
@@ -36,7 +35,6 @@ function limiter(max, windowMs) {
   };
 }
 const formLimit = limiter(5, 60_000);
-const loginLimit = limiter(10, 10 * 60_000);
 
 function readBody(req, max = 32_768) {
   return new Promise((resolve, reject) => {
@@ -45,15 +43,6 @@ function readBody(req, max = 32_768) {
     req.on('end', () => size > max ? reject(Object.assign(new Error('too large'), { status: 413 })) : resolve(Buffer.concat(parts).toString('utf8')));
     req.on('error', reject);
   });
-}
-const sha = (s) => crypto.createHash('sha256').update(s).digest();
-function isAdmin(req) {
-  const m = /^Basic (.+)$/i.exec(req.headers.authorization || '');
-  if (!m) return false;
-  const text = Buffer.from(m[1], 'base64').toString('utf8'), i = text.indexOf(':');
-  const user = crypto.timingSafeEqual(sha(text.slice(0, i)), sha('admin'));
-  const pass = crypto.timingSafeEqual(sha(text.slice(i + 1)), sha(ADMIN_PASSWORD));
-  return user && pass;
 }
 
 async function handle(req, res) {
@@ -90,20 +79,6 @@ async function handle(req, res) {
   if ((req.headers.host || '').toLowerCase() === 'www.heyrandy.ai') {
     const target = '/' + pathname.replace(/^[/\\]+/, '') + (query ? '?' + query : '');
     return send(301, 'text/plain', '', { Location: 'https://heyrandy.ai' + target });
-  }
-
-  if (ADMIN_PASSWORD && (pathname === '/admin' || pathname === '/admin/leads.csv')) {
-    const priv = { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' }, ip = clientIp(req);
-    if (loginLimit.blocked(ip)) return send(429, 'text/plain', 'Too many attempts. Try again in 10 minutes.', priv);
-    if (!isAdmin(req)) {
-      if (req.headers.authorization) loginLimit.hit(ip);
-      return send(401, 'text/plain', 'Sign in required', { ...priv, 'WWW-Authenticate': 'Basic realm="HeyRandy admin", charset="UTF-8"' });
-    }
-    try {
-      const rows = await leads.list();
-      if (pathname === '/admin') return send(200, TYPES['.html'], leads.page(rows), { ...priv, 'Content-Security-Policy': "default-src 'none'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'" });
-      return send(200, 'text/csv; charset=utf-8', leads.csv(rows), { ...priv, 'Content-Disposition': 'attachment; filename="heyrandy-leads.csv"' });
-    } catch (e) { console.error('admin list failed:', e.message); return send(503, 'text/plain', 'The database is not available right now.', priv); }
   }
 
   const file = files.get(pathname === '/' ? '/index.html' : pathname) || files.get(pathname + '.html');
